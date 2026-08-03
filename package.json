@@ -1,0 +1,6 @@
+{
+  "name": "exam-results-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal CORS proxy for official exam.edu-access.net results endpoints"
+}

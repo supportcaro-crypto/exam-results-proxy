@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>الاستعلام عن النتائج</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Tahoma", "Segoe UI", sans-serif;
+    background: #f2f4f3;
+    margin: 0;
+    padding: 0;
+    color: #1c2b27;
+  }
+  header {
+    background: linear-gradient(135deg, #0d3b34, #145c50);
+    color: #fff;
+    padding: 28px 20px 34px;
+    text-align: center;
+  }
+  header h1 { margin: 0 0 8px; font-size: 22px; }
+  header p { margin: 0; font-size: 14px; opacity: 0.9; }
+
+  .card {
+    background: #fff;
+    max-width: 480px;
+    margin: -20px auto 24px;
+    border-radius: 16px;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.08);
+    padding: 22px;
+  }
+  label {
+    display: block;
+    font-size: 14px;
+    font-weight: bold;
+    margin: 14px 0 6px;
+  }
+  select, input {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid #d7dcda;
+    border-radius: 10px;
+    font-size: 15px;
+    background: #fff;
+    color: #1c2b27;
+  }
+  select:disabled, input:disabled { background: #f5f5f5; color: #999; }
+
+  button {
+    width: 100%;
+    margin-top: 18px;
+    padding: 13px;
+    border: none;
+    border-radius: 10px;
+    background: #0d3b34;
+    color: #fff;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  button:disabled { background: #9fb3af; cursor: not-allowed; }
+
+  .status {
+    max-width: 480px;
+    margin: 0 auto 16px;
+    padding: 0 22px;
+    font-size: 14px;
+    text-align: center;
+  }
+  .status.error { color: #b3261e; }
+  .status.info { color: #4a5a56; }
+
+  .result-card {
+    background: #fff;
+    max-width: 480px;
+    margin: 0 auto 30px;
+    border-radius: 16px;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.08);
+    padding: 22px;
+    display: none;
+  }
+  .result-card h2 {
+    margin: 0 0 14px;
+    font-size: 18px;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 10px;
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px dashed #eee;
+    font-size: 14px;
+  }
+  .row span:first-child { color: #667; }
+  .row span:last-child { font-weight: bold; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 14px;
+    font-size: 13px;
+  }
+  th, td {
+    padding: 8px 6px;
+    text-align: center;
+    border-bottom: 1px solid #eee;
+  }
+  th { background: #f2f4f3; }
+
+  .cors-help {
+    max-width: 480px;
+    margin: 0 auto 30px;
+    padding: 16px 20px;
+    background: #fff7e6;
+    border: 1px solid #f0d08a;
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.7;
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>الاستعلام عن النتائج</h1>
+  <p>أدخل البيانات المطلوبة للبحث عن النتيجة الامتحانية</p>
+</header>
+
+<div class="card">
+  <label for="period">الدورة الامتحانية</label>
+  <select id="period">
+    <option value="">جارٍ التحميل...</option>
+  </select>
+
+  <label for="directorate">المحافظة</label>
+  <select id="directorate">
+    <option value="">جارٍ التحميل...</option>
+  </select>
+
+  <label for="studentType">نوع الطالب</label>
+  <select id="studentType">
+    <option value="regular">نظامي</option>
+    <option value="free">حر</option>
+  </select>
+
+  <label for="examNumber">رقم الاكتتاب</label>
+  <input id="examNumber" type="text" inputmode="numeric" placeholder="مثال: 123456">
+
+  <button id="searchBtn">استعلام عن النتيجة</button>
+</div>
+
+<div id="status" class="status"></div>
+<div id="corsHelp" class="cors-help"></div>
+
+<div id="resultCard" class="result-card">
+  <h2>نتيجة الطالب</h2>
+  <div id="resultBody"></div>
+</div>
+
+<script>
+// Base of our own minimal CORS proxy (same origin as this page when deployed
+// on Vercel). It forwards, unmodified, to the official exam.edu-access.net
+// endpoints — no bypass parameters are ever sent.
+const BASE_URL = "/api";
+
+const periodSelect = document.getElementById("period");
+const directorateSelect = document.getElementById("directorate");
+const studentTypeSelect = document.getElementById("studentType");
+const examNumberInput = document.getElementById("examNumber");
+const searchBtn = document.getElementById("searchBtn");
+const statusEl = document.getElementById("status");
+const corsHelpEl = document.getElementById("corsHelp");
+const resultCard = document.getElementById("resultCard");
+const resultBody = document.getElementById("resultBody");
+
+function setStatus(msg, type) {
+  statusEl.textContent = msg || "";
+  statusEl.className = "status" + (type ? " " + type : "");
+}
+
+function showCorsHelp() {
+  corsHelpEl.style.display = "block";
+  corsHelpEl.innerHTML =
+    "تعذّر الوصول للسيرفر مباشرة من المتصفح (على الأغلب بسبب سياسة CORS التي يفرضها السيرفر). " +
+    "هذا لا يعني أن الرابط أو البيانات خاطئة — بل أن سيرفر exam.edu-access.net لا يسمح حاليًا بطلبات " +
+    "من نطاقات خارجية. للاستعلام الرسمي استخدم تطبيق مديرية الامتحانات أو موقعها مباشرة.";
+}
+
+async function apiGet(path, params) {
+  const url = new URL(BASE_URL.replace(/\/$/, "") + "/" + path, window.location.origin);
+  if (params) {
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, v);
+    });
+  }
+  const res = await fetch(url.toString(), {
+    headers: { "Accept": "application/json" }
+  });
+  if (!res.ok) {
+    throw new Error("HTTP " + res.status);
+  }
+  return res.json();
+}
+
+async function loadPeriods() {
+  try {
+    const data = await apiGet("exam/period");
+    periodSelect.innerHTML = "";
+    const periods = Array.isArray(data?.data) ? data.data : (data?.data ? [data.data] : []);
+    if (periods.length === 0) {
+      periodSelect.innerHTML = '<option value="">لا توجد دورة مفتوحة حاليًا</option>';
+      return;
+    }
+    periods.forEach(p => {
+      const opt = document.createElement("option");
+      opt.value = p.examination_period_id ?? "";
+      opt.textContent = p.name ?? p.examination_period_id ?? "دورة";
+      periodSelect.appendChild(opt);
+    });
+  } catch (err) {
+    periodSelect.innerHTML = '<option value="">تعذّر التحميل</option>';
+    showCorsHelp();
+  }
+}
+
+async function loadDirectorates() {
+  try {
+    const data = await apiGet("exam/directorates");
+    directorateSelect.innerHTML = '<option value="">اختر المحافظة (اختياري)</option>';
+    const list = Array.isArray(data?.data) ? data.data : [];
+    list.forEach(d => {
+      const opt = document.createElement("option");
+      opt.value = d.directorate_id ?? "";
+      opt.textContent = d.name ?? d.directorate_id ?? "";
+      directorateSelect.appendChild(opt);
+    });
+  } catch (err) {
+    directorateSelect.innerHTML = '<option value="">تعذّر التحميل</option>';
+  }
+}
+
+function renderResult(student) {
+  if (!student) {
+    resultCard.style.display = "none";
+    setStatus("لم يتم العثور على نتيجة بهذه البيانات.", "error");
+    return;
+  }
+  const rows = [
+    ["الاسم", student.student_name],
+    ["رقم الاكتتاب", student.exam_number],
+    ["المحافظة", student.directorate_name],
+    ["المدرسة", student.school_name],
+    ["الشهادة", student.certificate_name],
+    ["الصف/الفرع", student.class_name],
+    ["المجموع", student.total],
+    ["المعدل", student.average],
+    ["الترتيب", student.rank],
+    ["الحالة", student.status],
+  ];
+  let html = rows
+    .filter(([, v]) => v !== undefined && v !== null && v !== "")
+    .map(([label, value]) => `<div class="row"><span>${label}</span><span>${value}</span></div>`)
+    .join("");
+
+  if (Array.isArray(student.subjects) && student.subjects.length > 0) {
+    html += `<table><thead><tr><th>المادة</th><th>العلامة</th><th>من</th></tr></thead><tbody>`;
+    student.subjects.forEach(s => {
+      html += `<tr><td>${s.subject_name ?? ""}</td><td>${s.exam_mark_text ?? s.exam_mark ?? ""}</td><td>${s.max_mark ?? ""}</td></tr>`;
+    });
+    html += `</tbody></table>`;
+  }
+
+  resultBody.innerHTML = html;
+  resultCard.style.display = "block";
+  setStatus("", "");
+}
+
+async function search() {
+  const examNumber = examNumberInput.value.trim();
+  if (!examNumber) {
+    setStatus("الرجاء إدخال رقم الاكتتاب.", "error");
+    return;
+  }
+
+  resultCard.style.display = "none";
+  corsHelpEl.style.display = "none";
+  searchBtn.disabled = true;
+  setStatus("جارٍ البحث...", "info");
+
+  const periodId = periodSelect.value || undefined;
+  const isFree = studentTypeSelect.value === "free";
+  const endpoint = isFree ? "exam/result/free" : "exam/result/regular";
+
+  try {
+    const data = await apiGet(endpoint, {
+      exam_number: examNumber,
+      examination_period_id: periodId,
+    });
+
+    if (data?.success === false) {
+      setStatus(data.message || "تعذّر العثور على النتيجة.", "error");
+      return;
+    }
+    renderResult(data?.data ?? null);
+  } catch (err) {
+    setStatus("تعذّر الاتصال بالسيرفر.", "error");
+    showCorsHelp();
+  } finally {
+    searchBtn.disabled = false;
+  }
+}
+
+searchBtn.addEventListener("click", search);
+examNumberInput.addEventListener("keydown", e => { if (e.key === "Enter") search(); });
+
+loadPeriods();
+loadDirectorates();
+</script>
+
+</body>
+</html>
