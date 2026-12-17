@@ -15,3 +15,9 @@
 ## Security
 
 لا تضع بيانات الاعتماد في Git.
+
+## الوصول السريع | Quick links
+
+- [واجهة API](api)
+- [الواجهة](index.html)
+- [إعدادات الحزمة](package.json)
